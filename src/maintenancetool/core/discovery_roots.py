@@ -30,27 +30,25 @@ def resolve_discover_roots(
     fixed_targets: list[FixedTarget],
     discover_config: DiscoverConfig,
 ) -> list[tuple[str, str]]:
-    roots: set[tuple[str, str]] = set(default_discover_roots())
-    for target in fixed_targets:
-        if not target.enabled or target.retired:
-            continue
-        scope = resolve_scope(target.path, target.scopeHint)
-        parent = path_parent(target.path, scope)
-        if parent:
-            roots.add((scope, parent))
-
-    for override in discover_config.pathOverrides:
-        scope = resolve_scope(override.path, override.scopeHint)
-        roots.add((scope, normalize_path(override.path, scope)))
+    roots: set[tuple[str, str]] = set()
+    if discover_config.pathOverrides:
+        for override in discover_config.pathOverrides:
+            scope = resolve_scope(override.path, override.scopeHint)
+            roots.add((scope, normalize_path(override.path, scope)))
+    else:
+        roots.update(default_discover_roots())
+        for target in fixed_targets:
+            if not target.enabled or target.retired:
+                continue
+            scope = resolve_scope(target.path, target.scopeHint)
+            parent = path_parent(target.path, scope)
+            if parent:
+                roots.add((scope, parent))
 
     return sorted(roots)
 
 
 def default_discover_roots() -> list[tuple[str, str]]:
-    drive_roots = _list_windows_fixed_drive_roots()
-    if drive_roots:
-        return [("windows", normalize_path(root, "windows")) for root in drive_roots]
-
     roots: list[tuple[str, str]] = []
     for path_template, _category in _WINDOWS_DEFAULT_ROOTS:
         expanded = expand_config_path(path_template)
@@ -76,13 +74,13 @@ def discover_root_summary(
     discover_config: DiscoverConfig,
 ) -> dict[str, object]:
     explicit_override_count = len(discover_config.pathOverrides)
-    fallback_roots = default_discover_roots() if explicit_override_count == 0 and not fixed_targets else []
+    fallback_roots = default_discover_roots() if explicit_override_count == 0 else []
     resolved_roots = resolve_discover_roots(fixed_targets, discover_config)
     source = "explicit"
     if explicit_override_count == 0 and not fixed_targets:
-        source = "system-drive-fallback"
+        source = "safe-defaults"
     elif explicit_override_count == 0 and fixed_targets:
-        source = "system-drive-plus-target-parent"
+        source = "safe-defaults-plus-target-parent"
     return {
         "discover_root_source": source,
         "discover_root_count": len(resolved_roots),

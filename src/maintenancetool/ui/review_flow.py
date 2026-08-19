@@ -6,6 +6,7 @@ from rich.console import Console
 from rich.table import Table
 
 from maintenancetool.core.config_loader import load_all_configs
+from maintenancetool.presentation import format_bytes, format_path
 from maintenancetool.services.review import run_review_pending_service
 from maintenancetool.services.review import run_review_promotion_service
 from maintenancetool.ui.selection import parse_selection
@@ -116,9 +117,9 @@ def _collect_review_decisions(console: Console, *, pending_state) -> tuple[set[s
 
     console.print(
         "Review options: "
-        "[s]tep through items one by one, "
-        "[a]ccept all, "
-        "[r]eject all, "
+        "[s]tep, "
+        "[a]pply all, "
+        "[i]gnore all, "
         "[q]uit"
     )
     mode = typer.prompt("Choose review mode", default="s", show_default=True).strip().lower()
@@ -127,7 +128,7 @@ def _collect_review_decisions(console: Console, *, pending_state) -> tuple[set[s
         return None, None
     if mode == "a":
         return {item.id for item in pending_state.suggestions}, set()
-    if mode == "r":
+    if mode in {"i", "d", "r"}:
         return set(), {item.id for item in pending_state.suggestions}
     if mode != "s":
         console.print("[yellow]Unknown review mode. Review cancelled.[/yellow]")
@@ -139,12 +140,13 @@ def _collect_review_decisions(console: Console, *, pending_state) -> tuple[set[s
         target_label = _suggested_destination_label(item)
         console.print(
             f"[{index}/{len(pending_state.suggestions)}] "
-            f"{item.path} -> {target_label} | category={item.category or '-'} | bytes={item.sizeBytes or 0}"
+            f"{format_path(item.path)} -> {target_label} | "
+            f"category={item.category or '-'} | size={format_bytes(item.sizeBytes)}"
         )
         console.print(f"reason: {item.reason}")
         response = typer.prompt(
-            "Apply this suggestion? [y]es / [n]o / [q]uit",
-            default="n",
+            "Apply this suggestion? [y]es / [i]gnore / [q]uit",
+            default="i",
             show_default=True,
         ).strip().lower()
         if response == "q":
@@ -171,13 +173,13 @@ def _suggested_destination_label(item) -> str:
 
 def _render_pending_review(console: Console, *, pending_state) -> None:
     console.print(f"pending review items={len(pending_state.suggestions)}")
-    console.print("fields=Suggested List | Category | Hit Rule | Rule Reason | Bytes | Source | Path | Reason")
+    console.print("fields=Suggested List | Category | Hit Rule | Rule Reason | Size | Source | Full Path | Reason")
     first_item = pending_state.suggestions[0]
     console.print(
         "first item: "
-        f"path={first_item.path} "
+        f"path={format_path(first_item.path)} "
         f"category={first_item.category or '-'} "
-        f"bytes={first_item.sizeBytes if first_item.sizeBytes is not None else '-'} "
+        f"size={format_bytes(first_item.sizeBytes)} "
         f"source={first_item.derivedFrom or '-'} "
         f"hit_rule={first_item.hitRule or '-'}"
     )
@@ -187,7 +189,7 @@ def _render_pending_review(console: Console, *, pending_state) -> None:
     table.add_column("Category")
     table.add_column("Hit Rule")
     table.add_column("Rule Reason")
-    table.add_column("Bytes")
+    table.add_column("Size")
     table.add_column("Source")
     table.add_column("Path")
     table.add_column("Reason")
@@ -198,9 +200,9 @@ def _render_pending_review(console: Console, *, pending_state) -> None:
             item.category or "-",
             item.hitRule or "-",
             item.hitRuleReason or "-",
-            str(item.sizeBytes) if item.sizeBytes is not None else "-",
+            format_bytes(item.sizeBytes),
             item.derivedFrom or "-",
-            item.path,
+            format_path(item.path),
             item.reason,
         )
     console.print(table)

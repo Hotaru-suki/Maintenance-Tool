@@ -7,6 +7,7 @@ import typer
 from maintenancetool.branding import PRODUCT_NAME
 from maintenancetool.core.config_loader import load_all_configs
 from maintenancetool.core.path_adapter import resolve_local_path
+from maintenancetool.presentation import format_bytes, format_path
 from maintenancetool.services.analyze import run_analyze_service
 from maintenancetool.services.cleanup import run_cleanup_service
 from maintenancetool.services.config import run_config_check_service
@@ -120,7 +121,7 @@ def review_pending_command(
     state_dir: str = typer.Option(str(DEFAULT_WORKSPACE.state_dir), help="State directory"),
     accept_all: bool = typer.Option(False, help="Accept all pending suggestions"),
     accept: list[str] = typer.Option(None, "--accept", help="Accept specific pending suggestion ids"),
-    reject: list[str] = typer.Option(None, "--reject", help="Reject specific pending suggestion ids"),
+    reject: list[str] = typer.Option(None, "--reject", help="Ignore specific pending suggestion ids"),
 ) -> None:
     require_advanced_cli("review")
     result = run_review_pending_service(
@@ -134,7 +135,7 @@ def review_pending_command(
         console.print("[yellow]No pending suggestions to review.[/yellow]")
         return
     console.print(f"accepted suggestions = {len(result.accepted)}")
-    console.print(f"rejected suggestions = {len(result.rejected)}")
+    console.print(f"ignored suggestions = {len(result.rejected)}")
     console.print(f"remaining suggestions = {len(result.remaining)}")
     console.print(f"fixedTargets path = {result.fixed_targets_path}")
     console.print(f"reviewTargets path = {result.review_targets_path}")
@@ -423,7 +424,7 @@ def clean_command(
         console.print(f"plan items = {len(plan.items)}")
         console.print(f"allowed items = {len(allowed)}")
         console.print(f"blocked items = {len(blocked)}")
-        console.print(f"planned bytes = {total_bytes}")
+        console.print(f"planned size = {format_bytes(total_bytes)}")
         console.print(f"report_path={result.report_path}")
         console.print("[yellow]Cleanup apply cancelled by user.[/yellow]")
         return
@@ -443,7 +444,7 @@ def clean_command(
     console.print(f"plan items = {len(plan.items)}")
     console.print(f"allowed items = {len(allowed)}")
     console.print(f"blocked items = {len(blocked)}")
-    console.print(f"planned bytes = {total_bytes}")
+    console.print(f"planned size = {format_bytes(total_bytes)}")
     console.print(f"report_path={result.report_path}")
     if result.execution is None:
         console.print("[yellow]Cleanup plan generated only. No cleanup executed.[/yellow]")
@@ -520,7 +521,7 @@ def _collect_confirmed_target_ids(
 
     total_bytes = sum(item.sizeBytes for item in allowed_items)
     proceed = prompt_yes_no(
-        f"Proceed with {mode} for {len(allowed_items)} target(s), total {total_bytes} bytes?",
+        f"Proceed with {mode} for {len(allowed_items)} target(s), total {format_bytes(total_bytes)}?",
     )
     if not proceed:
         return None
@@ -532,7 +533,7 @@ def _collect_confirmed_target_ids(
             confirmed.add(item.targetId)
             continue
         confirmed_item = prompt_yes_no(
-            f"Confirm {mode} for {item.path} ({item.sizeBytes} bytes)?",
+            f"Confirm {mode} for {format_path(item.path)} ({format_bytes(item.sizeBytes)})?",
         )
         if confirmed_item:
             confirmed.add(item.targetId)

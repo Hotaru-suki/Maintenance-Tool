@@ -14,6 +14,7 @@ from maintenancetool.branding import PRODUCT_NAME
 from maintenancetool.core.learning_decisions import load_learning_decision_state
 from maintenancetool.core.path_adapter import resolve_local_path
 from maintenancetool.core.pending import load_pending_state
+from maintenancetool.presentation import format_bytes, format_path
 from maintenancetool.services.analyze import run_analyze_service
 from maintenancetool.services.cleanup import run_cleanup_service
 from maintenancetool.services.config import run_config_check_service
@@ -417,11 +418,11 @@ def _handle_stage_safe(context: LauncherContext) -> bool:
         context.console.print("safe_stage_candidates")
         for item in safe_items[:8]:
             context.console.print(
-                f"- {item.path} | bytes={item.sizeBytes} | category={item.category or '-'}"
+                f"- {format_path(item.path)} | size={format_bytes(item.sizeBytes)} | category={item.category or '-'}"
             )
         total_bytes = sum(item.sizeBytes for item in safe_items)
         if prompt_yes_no(
-            f"Move {len(safe_items)} safe target(s), total {total_bytes} bytes, to the recoverable staged area?"
+            f"Move {len(safe_items)} safe target(s), total {format_bytes(total_bytes)}, to the recoverable staged area?"
         ):
             execution_result = run_cleanup_service(
                 config_path=context.config_path,
@@ -488,9 +489,9 @@ def _handle_restore(context: LauncherContext) -> bool:
         restore_table = Table(title="Active Quarantine Records")
         restore_table.add_column("Record")
         restore_table.add_column("Source Path")
-        restore_table.add_column("Bytes")
+        restore_table.add_column("Size")
         for record in preview.records[:8]:
-            restore_table.add_row(record.recordId, record.sourcePath, str(record.sizeBytes))
+            restore_table.add_row(record.recordId, format_path(record.sourcePath), format_bytes(record.sizeBytes))
         context.console.print(restore_table)
     return True
 

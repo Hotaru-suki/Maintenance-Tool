@@ -19,7 +19,9 @@ def test_default_discover_roots_uses_windows_environment(monkeypatch, tmp_path: 
     assert any("LocalAppData" in root for _scope, root in roots)
 
 
-def test_default_discover_roots_prefers_fixed_windows_drives(monkeypatch) -> None:
+def test_default_discover_roots_ignores_fixed_windows_drives(monkeypatch) -> None:
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    monkeypatch.delenv("APPDATA", raising=False)
     monkeypatch.setattr(
         "maintenancetool.core.discovery_roots._list_windows_fixed_drive_roots",
         lambda: ["C:\\", "D:\\"],
@@ -27,7 +29,7 @@ def test_default_discover_roots_prefers_fixed_windows_drives(monkeypatch) -> Non
 
     roots = default_discover_roots()
 
-    assert roots == [("windows", "C:"), ("windows", "D:")]
+    assert roots == []
 
 
 def test_resolve_discover_roots_falls_back_when_config_has_no_roots(monkeypatch, tmp_path: Path) -> None:
@@ -64,7 +66,9 @@ def test_resolve_discover_roots_falls_back_when_config_has_no_roots(monkeypatch,
     assert any("AppData" in root for _scope, root in roots)
 
 
-def test_resolve_discover_roots_includes_fixed_drives_and_target_parents(monkeypatch, tmp_path: Path) -> None:
+def test_resolve_discover_roots_includes_target_parents_without_drive_roots(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    monkeypatch.delenv("APPDATA", raising=False)
     monkeypatch.setattr(
         "maintenancetool.core.discovery_roots._list_windows_fixed_drive_roots",
         lambda: ["C:\\", "D:\\", "E:\\"],
@@ -87,7 +91,7 @@ def test_resolve_discover_roots_includes_fixed_drives_and_target_parents(monkeyp
     configs = load_all_configs(tmp_path)
     roots = resolve_discover_roots(configs["fixedTargets"], configs["discover"])
 
-    assert ("windows", "C:") in roots
-    assert ("windows", "D:") in roots
-    assert ("windows", "E:") in roots
+    assert ("windows", "C:") not in roots
+    assert ("windows", "D:") not in roots
+    assert ("windows", "E:") not in roots
     assert ("windows", "F:\\Vendor") in roots

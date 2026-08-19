@@ -23,6 +23,7 @@ from maintenancetool.models.schemas import (
     SnapshotEntry,
     SnapshotState,
 )
+from maintenancetool.policy.exclusions import ScanExclusion, build_scan_exclusions, scan_exclusion_reason
 
 
 SAFE_DISCOVERY_CATEGORIES = {"temp", "logs"}
@@ -98,11 +99,13 @@ def collect_snapshot_entries(
     progress: list[DiscoverProgress] = []
     if include_discovery:
         discover_roots = resolve_discover_roots(fixed_targets, discover_config)
+        scan_exclusions = build_scan_exclusions(managed_targets=fixed_targets, deny_rules=deny_rules)
         discover_entries, progress = _collect_discover_entries(
             roots=discover_roots,
             deny_rules=deny_rules,
             discover_config=discover_config,
             covered=covered,
+            scan_exclusions=scan_exclusions,
             safety_policy=safety_policy,
             local_path_resolver=local_path_resolver,
             collected_at=timestamp,
@@ -117,6 +120,7 @@ def _collect_discover_entries(
     deny_rules: list[DenyRule],
     discover_config: DiscoverConfig,
     covered: set[tuple[str, str]],
+    scan_exclusions: list[ScanExclusion],
     safety_policy: SafetyPolicy | None,
     local_path_resolver: LocalPathResolver,
     collected_at: str,
@@ -125,6 +129,8 @@ def _collect_discover_entries(
     progress: list[DiscoverProgress] = []
 
     for scope, root in roots:
+        if scan_exclusion_reason(root, scope=scope, exclusions=scan_exclusions):
+            continue
         root_path = local_path_resolver(root, scope=scope)
         if not root_path.exists() or not root_path.is_dir():
             continue
@@ -143,8 +149,11 @@ def _collect_discover_entries(
         candidates: list[SnapshotEntry] = []
         for candidate in _iter_candidate_directories(
             root_path,
+            root_logical=root,
+            scope=scope,
             max_depth=max_depth,
             excluded_names=set(name.casefold() for name in excluded_names),
+            scan_exclusions=scan_exclusions,
         ):
             candidate_path = logical_path_from_local(
                 root_logical=root,
@@ -214,7 +223,15 @@ def _classify_discovery_candidate(
     return "addReviewTarget", None
 
 
-def _iter_candidate_directories(root: Path, max_depth: int, excluded_names: set[str]) -> list[Path]:
+def _iter_candidate_directories(
+    root: Path,
+    *,
+    root_logical: str,
+    scope: str,
+    max_depth: int,
+    excluded_names: set[str],
+    scan_exclusions: list[ScanExclusion],
+) -> list[Path]:
     results: list[Path] = []
     queue: deque[tuple[Path, int]] = deque([(root, 0)])
     while queue:
@@ -232,6 +249,14 @@ def _iter_candidate_directories(root: Path, max_depth: int, excluded_names: set[
             except OSError:
                 continue
             if child.name.casefold() in excluded_names:
+                continue
+            candidate_path = logical_path_from_local(
+                root_logical=root_logical,
+                root_local=root,
+                candidate_local=child,
+                scope=scope,
+            )
+            if scan_exclusion_reason(candidate_path, scope=scope, exclusions=scan_exclusions):
                 continue
             results.append(child)
             queue.append((child, depth + 1))
